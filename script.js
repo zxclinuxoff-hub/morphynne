@@ -5,6 +5,46 @@
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  const loader = $("#loader");
+  const loaderFill = $("#loaderFill");
+  const loaderPercent = $("#loaderPercent");
+  const loaderStatus = $("#loaderStatus");
+  const loaderLog = $("#loaderLog");
+  const bootMessages = [
+    "› loading interface components",
+    "› mounting project modules",
+    "› synchronizing visual systems",
+    "› environment ready"
+  ];
+  let bootStep = 0;
+  function finishLoading() {
+    if (!loader || loader.classList.contains("done")) return;
+    loaderFill.style.width = "100%";
+    loaderPercent.textContent = "100%";
+    loaderStatus.textContent = "SYSTEM READY";
+    loader.classList.add("done");
+    window.setTimeout(() => loader.remove(), 800);
+  }
+  if (loader) {
+    const bootTimer = window.setInterval(() => {
+      bootStep += 1;
+      const percent = Math.min(100, bootStep * 25);
+      loaderFill.style.width = percent + "%";
+      loaderPercent.textContent = String(percent).padStart(2, "0") + "%";
+      if (bootStep <= bootMessages.length) {
+        const line = document.createElement("span");
+        line.textContent = bootMessages[bootStep - 1];
+        loaderLog.replaceChildren(line);
+      }
+      if (bootStep >= 4) {
+        window.clearInterval(bootTimer);
+        window.setTimeout(finishLoading, reducedMotion ? 0 : 220);
+      }
+    }, reducedMotion ? 1 : 190);
+    window.addEventListener("load", () => window.setTimeout(finishLoading, reducedMotion ? 0 : 650), { once: true });
+    window.setTimeout(finishLoading, 2600);
+  }
+
   $("#year").textContent = String(new Date().getFullYear());
 
   const toast = $("#toast");
@@ -13,7 +53,7 @@
     toast.textContent = message;
     toast.classList.add("show");
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove("show"), 1900);
+    toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2100);
   }
 
   async function copyText(value) {
@@ -25,7 +65,8 @@
         field.value = value;
         field.setAttribute("readonly", "");
         field.style.position = "fixed";
-        field.style.left = "-9999px";
+        field.style.opacity = "0";
+        field.style.pointerEvents = "none";
         document.body.append(field);
         field.select();
         const copied = document.execCommand("copy");
@@ -39,11 +80,12 @@
   }
 
   $("#copyNick").addEventListener("click", () => copyText("@morphynne"));
-
   $("#shareBtn").addEventListener("click", async () => {
     const data = { title: "Morphynne — Software Developer", text: "Мой сайт и проекты", url: window.location.href };
     if (navigator.share) {
-      try { await navigator.share(data); } catch (error) {
+      try {
+        await navigator.share(data);
+      } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") notify("Не удалось открыть меню отправки");
       }
     } else {
@@ -68,20 +110,11 @@
   document.addEventListener("pointerdown", event => {
     if (!mobileNav.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
   });
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      closeMenu();
-      closeHello();
-    }
-  });
 
   const clock = $("#clock");
   function updateClock() {
     clock.textContent = new Intl.DateTimeFormat("ru-RU", {
-      timeZone: "Europe/Kyiv",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23"
+      timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
     }).format(new Date());
   }
   updateClock();
@@ -101,7 +134,7 @@
   }, { passive: true });
   window.addEventListener("resize", updateProgress, { passive: true });
 
-  const revealItems = $$(".hero-copy,.hero-visual,.intro-content,.focus-list,.project-card,.project-note,.tool-grid,.terminal-window,.player-card,.contact-main,.contact-links");
+  const revealItems = $$(".reveal,.focus-list,.project-card,.project-note,.tool-grid,.terminal-window,.player-card,.contact-main,.contact-links");
   if ("IntersectionObserver" in window && !reducedMotion) {
     const observer = new IntersectionObserver(entries => {
       entries.forEach(entry => {
@@ -124,7 +157,7 @@
     burstCount.textContent = String(avatarClicks);
     burstCount.classList.add("show");
     window.clearTimeout(burstTimer);
-    burstTimer = window.setTimeout(() => burstCount.classList.remove("show"), 1100);
+    burstTimer = window.setTimeout(() => burstCount.classList.remove("show"), 1000);
     if (avatarClicks >= 7) {
       avatarClicks = 0;
       burstCount.classList.remove("show");
@@ -140,24 +173,30 @@
     hello.hidden = false;
     helloText.textContent = "";
     const message = "hello from morphynne";
-    let index = 0;
     if (reducedMotion) {
       helloText.textContent = message;
       return;
     }
+    let index = 0;
     helloTimer = window.setInterval(() => {
-      helloText.textContent += message[index] ?? "";
+      helloText.textContent += message[index] || "";
       index += 1;
       if (index >= message.length) window.clearInterval(helloTimer);
     }, 42);
   }
   function closeHello() {
     window.clearInterval(helloTimer);
-    if (hello && !hello.hidden) hello.hidden = true;
+    hello.hidden = true;
   }
   $("#helloClose").addEventListener("click", closeHello);
   hello.addEventListener("click", event => {
     if (event.target === hello) closeHello();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      closeMenu();
+      if (!hello.hidden) closeHello();
+    }
   });
 
   const ghostToggle = $("#ghostToggle");
@@ -166,17 +205,13 @@
     const open = ghostToggle.getAttribute("aria-expanded") !== "true";
     ghostToggle.setAttribute("aria-expanded", String(open));
     ghostBody.hidden = !open;
-    ghostToggle.innerHTML = open ? 'Свернуть <span>−</span>' : 'Подробнее <span>+</span>';
+    ghostToggle.querySelector("span").textContent = open ? "−" : "+";
+    ghostToggle.firstChild.textContent = open ? "Свернуть " : "Подробнее ";
   });
 
   const termOut = $("#termOut");
   const termForm = $("#termForm");
   const termInput = $("#termInput");
-  function escapeHtml(value) {
-    return value.replace(/[&<>"']/g, char => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char]);
-  }
   function printTerminal(text, type = "result") {
     const line = document.createElement("div");
     line.className = "terminal-line " + type;
@@ -189,7 +224,7 @@
       "Доступно: help, whoami, stack, ghostsee --status, date, hello, clear",
       "Подсказка: нажми на аватар 7 раз для секретного сообщения."
     ],
-    whoami: () => ["Morphynne — independent developer.", "Строю backend-сервисы, Telegram-продукты и web-интерфейсы."],
+    whoami: () => ["Morphynne — independent developer.", "Создаю backend-сервисы, Telegram-продукты и web-интерфейсы."],
     stack: () => ["Python · C++ · JavaScript · TypeScript · Java", "FastAPI · aiogram · PostgreSQL · Supabase · Linux · Docker"],
     "ghostsee --status": () => ["GhostSee: ACTIVE — Telegram product in continuous development."],
     date: () => [new Date().toLocaleString("ru-RU")],
@@ -212,7 +247,7 @@
       return;
     }
     action().forEach((line, index) => {
-      window.setTimeout(() => printTerminal(line), reducedMotion ? 0 : index * 70);
+      window.setTimeout(() => printTerminal(line), reducedMotion ? 0 : index * 55);
     });
   }
   termForm.addEventListener("submit", event => {
@@ -221,7 +256,7 @@
     termInput.value = "";
   });
   $$("[data-cmd]").forEach(button => button.addEventListener("click", () => runCommand(button.dataset.cmd)));
-  printTerminal("morphynne terminal v5.0 — напиши help", "result");
+  printTerminal("morphynne terminal v6.0 — напиши help", "result");
 
   const audio = $("#audio");
   const playerCard = $(".player-card");
@@ -246,7 +281,11 @@
   }
   async function togglePlayback() {
     if (audio.paused) {
-      try { await audio.play(); } catch { notify("Не удалось запустить аудио"); }
+      try {
+        await audio.play();
+      } catch {
+        notify("Не удалось запустить аудио");
+      }
     } else {
       audio.pause();
     }
@@ -264,7 +303,9 @@
     duration.textContent = formatTime(audio.duration);
     updateTimeline();
   });
-  audio.addEventListener("durationchange", () => duration.textContent = formatTime(audio.duration));
+  audio.addEventListener("durationchange", () => {
+    duration.textContent = formatTime(audio.duration);
+  });
   audio.addEventListener("timeupdate", updateTimeline);
   audio.addEventListener("ended", updateTimeline);
   audio.addEventListener("error", () => notify("Аудиофайл временно недоступен"));
@@ -316,7 +357,6 @@
     muteButton.textContent = audio.muted ? "SOUND OFF" : "SOUND ON";
   });
   audio.volume = Number(volume.value);
-
   document.addEventListener("keydown", event => {
     if (event.code !== "Space") return;
     const target = event.target;
