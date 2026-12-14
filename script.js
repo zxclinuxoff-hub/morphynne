@@ -40,6 +40,17 @@
 
   $("#copyNick").addEventListener("click", () => copyText("@morphynne"));
 
+  $("#shareBtn").addEventListener("click", async () => {
+    const data = { title: "Morphynne — Software Developer", text: "Мой сайт и проекты", url: window.location.href };
+    if (navigator.share) {
+      try { await navigator.share(data); } catch (error) {
+        if (error instanceof Error && error.name !== "AbortError") notify("Не удалось открыть меню отправки");
+      }
+    } else {
+      await copyText(window.location.href);
+    }
+  });
+
   const menuToggle = $("#menuToggle");
   const mobileNav = $("#mobileNav");
   function closeMenu() {
@@ -58,7 +69,10 @@
     if (!mobileNav.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
   });
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") closeMenu();
+    if (event.key === "Escape") {
+      closeMenu();
+      closeHello();
+    }
   });
 
   const clock = $("#clock");
@@ -87,7 +101,7 @@
   }, { passive: true });
   window.addEventListener("resize", updateProgress, { passive: true });
 
-  const revealItems = $$(".hero-copy,.hero-visual,.intro-content,.focus-list,.project-card,.project-note,.tool-grid,.player-card,.contact-main,.contact-links");
+  const revealItems = $$(".hero-copy,.hero-visual,.intro-content,.focus-list,.project-card,.project-note,.tool-grid,.terminal-window,.player-card,.contact-main,.contact-links");
   if ("IntersectionObserver" in window && !reducedMotion) {
     const observer = new IntersectionObserver(entries => {
       entries.forEach(entry => {
@@ -101,6 +115,114 @@
     revealItems.forEach(item => item.classList.add("in-view"));
   }
 
+  const avatarButton = $("#avatarBtn");
+  const burstCount = $("#burstCount");
+  let avatarClicks = 0;
+  let burstTimer = 0;
+  avatarButton.addEventListener("click", () => {
+    avatarClicks += 1;
+    burstCount.textContent = String(avatarClicks);
+    burstCount.classList.add("show");
+    window.clearTimeout(burstTimer);
+    burstTimer = window.setTimeout(() => burstCount.classList.remove("show"), 1100);
+    if (avatarClicks >= 7) {
+      avatarClicks = 0;
+      burstCount.classList.remove("show");
+      showHello();
+    }
+  });
+
+  const hello = $("#hello");
+  const helloText = $("#helloText");
+  let helloTimer = 0;
+  function showHello() {
+    window.clearInterval(helloTimer);
+    hello.hidden = false;
+    helloText.textContent = "";
+    const message = "hello from morphynne";
+    let index = 0;
+    if (reducedMotion) {
+      helloText.textContent = message;
+      return;
+    }
+    helloTimer = window.setInterval(() => {
+      helloText.textContent += message[index] ?? "";
+      index += 1;
+      if (index >= message.length) window.clearInterval(helloTimer);
+    }, 42);
+  }
+  function closeHello() {
+    window.clearInterval(helloTimer);
+    if (hello && !hello.hidden) hello.hidden = true;
+  }
+  $("#helloClose").addEventListener("click", closeHello);
+  hello.addEventListener("click", event => {
+    if (event.target === hello) closeHello();
+  });
+
+  const ghostToggle = $("#ghostToggle");
+  const ghostBody = $("#ghostBody");
+  ghostToggle.addEventListener("click", () => {
+    const open = ghostToggle.getAttribute("aria-expanded") !== "true";
+    ghostToggle.setAttribute("aria-expanded", String(open));
+    ghostBody.hidden = !open;
+    ghostToggle.innerHTML = open ? 'Свернуть <span>−</span>' : 'Подробнее <span>+</span>';
+  });
+
+  const termOut = $("#termOut");
+  const termForm = $("#termForm");
+  const termInput = $("#termInput");
+  function escapeHtml(value) {
+    return value.replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+  function printTerminal(text, type = "result") {
+    const line = document.createElement("div");
+    line.className = "terminal-line " + type;
+    line.textContent = text;
+    termOut.append(line);
+    termOut.scrollTop = termOut.scrollHeight;
+  }
+  const commands = {
+    help: () => [
+      "Доступно: help, whoami, stack, ghostsee --status, date, hello, clear",
+      "Подсказка: нажми на аватар 7 раз для секретного сообщения."
+    ],
+    whoami: () => ["Morphynne — independent developer.", "Строю backend-сервисы, Telegram-продукты и web-интерфейсы."],
+    stack: () => ["Python · C++ · JavaScript · TypeScript · Java", "FastAPI · aiogram · PostgreSQL · Supabase · Linux · Docker"],
+    "ghostsee --status": () => ["GhostSee: ACTIVE — Telegram product in continuous development."],
+    date: () => [new Date().toLocaleString("ru-RU")],
+    hello: () => {
+      showHello();
+      return ["hello from morphynne"];
+    },
+    clear: () => {
+      termOut.replaceChildren();
+      return [];
+    }
+  };
+  function runCommand(raw) {
+    const command = raw.trim().toLowerCase();
+    if (!command) return;
+    printTerminal("$ " + raw, "command");
+    const action = commands[command];
+    if (!action) {
+      printTerminal("Команда не найдена: " + command + ". Напиши help.", "error");
+      return;
+    }
+    action().forEach((line, index) => {
+      window.setTimeout(() => printTerminal(line), reducedMotion ? 0 : index * 70);
+    });
+  }
+  termForm.addEventListener("submit", event => {
+    event.preventDefault();
+    runCommand(termInput.value);
+    termInput.value = "";
+  });
+  $$("[data-cmd]").forEach(button => button.addEventListener("click", () => runCommand(button.dataset.cmd)));
+  printTerminal("morphynne terminal v5.0 — напиши help", "result");
+
   const audio = $("#audio");
   const playerCard = $(".player-card");
   const playButton = $("#playBtn");
@@ -109,33 +231,26 @@
   const currentTime = $("#currentTime");
   const duration = $("#duration");
   const muteButton = $("#muteBtn");
-
+  const volume = $("#volume");
+  const loopButton = $("#loopBtn");
   const formatTime = seconds => {
     if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-    const minutes = Math.floor(seconds / 60);
-    return minutes + ":" + Math.floor(seconds % 60).toString().padStart(2, "0");
+    return Math.floor(seconds / 60) + ":" + Math.floor(seconds % 60).toString().padStart(2, "0");
   };
-
   function updateTimeline() {
-    const validDuration = Number.isFinite(audio.duration) && audio.duration > 0;
-    const percent = validDuration ? Math.min(100, (audio.currentTime / audio.duration) * 100) : 0;
+    const valid = Number.isFinite(audio.duration) && audio.duration > 0;
+    const percent = valid ? Math.min(100, audio.currentTime / audio.duration * 100) : 0;
     timelineFill.style.width = percent + "%";
     timeline.setAttribute("aria-valuenow", String(Math.round(percent)));
     currentTime.textContent = formatTime(audio.currentTime);
   }
-
   async function togglePlayback() {
     if (audio.paused) {
-      try {
-        await audio.play();
-      } catch {
-        notify("Не удалось запустить аудио");
-      }
+      try { await audio.play(); } catch { notify("Не удалось запустить аудио"); }
     } else {
       audio.pause();
     }
   }
-
   playButton.addEventListener("click", togglePlayback);
   audio.addEventListener("play", () => {
     playerCard.classList.add("playing");
@@ -145,23 +260,19 @@
     playerCard.classList.remove("playing");
     playButton.setAttribute("aria-label", "Воспроизвести");
   });
-  audio.addEventListener("ended", updateTimeline);
   audio.addEventListener("loadedmetadata", () => {
     duration.textContent = formatTime(audio.duration);
     updateTimeline();
   });
-  audio.addEventListener("durationchange", () => {
-    duration.textContent = formatTime(audio.duration);
-  });
+  audio.addEventListener("durationchange", () => duration.textContent = formatTime(audio.duration));
   audio.addEventListener("timeupdate", updateTimeline);
+  audio.addEventListener("ended", updateTimeline);
   audio.addEventListener("error", () => notify("Аудиофайл временно недоступен"));
-
   function seekFromPointer(event) {
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
     const rect = timeline.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    audio.currentTime = ratio * audio.duration;
+    audio.currentTime = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * audio.duration;
     updateTimeline();
   }
   timeline.addEventListener("pointerdown", event => {
@@ -174,27 +285,37 @@
   });
   timeline.addEventListener("keydown", event => {
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      audio.currentTime = Math.max(0, audio.currentTime - 5);
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      audio.currentTime = 0;
-    } else if (event.key === "End") {
-      event.preventDefault();
-      audio.currentTime = audio.duration;
-    }
+    if (event.key === "ArrowRight") audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+    else if (event.key === "ArrowLeft") audio.currentTime = Math.max(0, audio.currentTime - 5);
+    else if (event.key === "Home") audio.currentTime = 0;
+    else if (event.key === "End") audio.currentTime = audio.duration;
+    else return;
+    event.preventDefault();
     updateTimeline();
   });
-
+  $("#rewBtn").addEventListener("click", () => {
+    audio.currentTime = Math.max(0, audio.currentTime - 10);
+    updateTimeline();
+  });
+  $("#fwdBtn").addEventListener("click", () => {
+    if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 10);
+    updateTimeline();
+  });
+  loopButton.addEventListener("click", () => {
+    audio.loop = !audio.loop;
+    loopButton.setAttribute("aria-pressed", String(audio.loop));
+    loopButton.textContent = audio.loop ? "LOOP ON" : "LOOP OFF";
+  });
+  volume.addEventListener("input", () => {
+    audio.volume = Number(volume.value);
+    audio.muted = audio.volume === 0;
+    muteButton.textContent = audio.muted ? "SOUND OFF" : "SOUND ON";
+  });
   muteButton.addEventListener("click", () => {
     audio.muted = !audio.muted;
     muteButton.textContent = audio.muted ? "SOUND OFF" : "SOUND ON";
-    muteButton.setAttribute("aria-label", audio.muted ? "Включить звук" : "Выключить звук");
   });
+  audio.volume = Number(volume.value);
 
   document.addEventListener("keydown", event => {
     if (event.code !== "Space") return;
