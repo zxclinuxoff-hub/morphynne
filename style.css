@@ -162,7 +162,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:1px solid 
 .contact-main h2{font-size:clamp(49px,7.2vw,86px)}
 .contact-arrow{width:64px;height:64px;display:grid;place-items:center;border:1px solid var(--line-strong);border-radius:50%;color:#ddd;font-size:25px;transition:background .3s,color .3s,transform .35s var(--ease)}
 .contact-arrow:hover{background:#ddd;color:#111;transform:rotate(45deg)}
-.contact-links{display:grid;grid-template-columns:repeat(3,1fr)}
+.contact-links{display:grid;grid-template-columns:repeat(4,1fr)}
 .contact-links>a,.contact-links button{min-height:82px;position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:13px 20px 13px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
 .contact-links>a:not(:first-child),.contact-links button{padding-left:20px;border-left:1px solid var(--line)}
 .contact-links strong{font-size:11px;font-weight:600}
