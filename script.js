@@ -1,98 +1,31 @@
 (() => {
-  "use strict";
-
-  const $ = (selector) => document.querySelector(selector);
-  const card = $(".profile-card");
-  const toast = $("#toast");
-  const copyButton = $("#copyButton");
-  const shareButton = $("#shareButton");
-  const playButton = $("#playButton");
-  const audio = $("#audio");
-  let toastTimer = 0;
-
-  window.addEventListener("load", () => {
-    window.requestAnimationFrame(() => card.classList.add("ready"));
-  }, { once: true });
-  window.setTimeout(() => card.classList.add("ready"), 1600);
-
-  $("#year").textContent = String(new Date().getFullYear());
-
-  function notify(message) {
-    toast.textContent = message;
-    toast.classList.add("show");
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2200);
-  }
-
-  async function copyText(value) {
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(value);
-      } else {
-        const field = document.createElement("textarea");
-        field.value = value;
-        field.setAttribute("readonly", "");
-        field.style.position = "fixed";
-        field.style.opacity = "0";
-        document.body.append(field);
-        field.select();
-        const copied = document.execCommand("copy");
-        field.remove();
-        if (!copied) throw new Error("Clipboard unavailable");
-      }
-      notify("Скопировано: " + value);
-    } catch {
-      notify("Не удалось скопировать");
-    }
-  }
-
-  copyButton.addEventListener("click", () => copyText("@morphynne"));
-
-  shareButton.addEventListener("click", async () => {
-    const data = {
-      title: "Morphynne — Developer",
-      text: "Morphynne — independent software developer",
-      url: window.location.href
-    };
-    if (navigator.share) {
-      try {
-        await navigator.share(data);
-      } catch (error) {
-        if (!(error instanceof Error) || error.name !== "AbortError") {
-          notify("Не удалось открыть меню отправки");
-        }
-      }
-    } else {
-      await copyText(window.location.href);
-    }
-  });
-
-  playButton.addEventListener("click", async () => {
-    if (audio.paused) {
-      try {
-        await audio.play();
-      } catch {
-        notify("Не удалось запустить аудио");
-      }
-    } else {
-      audio.pause();
-    }
-  });
-
-  audio.addEventListener("play", () => playButton.setAttribute("aria-pressed", "true"));
-  audio.addEventListener("pause", () => playButton.setAttribute("aria-pressed", "false"));
-  audio.addEventListener("ended", () => playButton.setAttribute("aria-pressed", "false"));
-  audio.addEventListener("error", () => notify("Аудиофайл временно недоступен"));
-  audio.volume = 0.8;
-
-  document.addEventListener("keydown", event => {
-    if (event.code !== "Space") return;
-    const target = event.target;
-    if (target instanceof HTMLElement && (
-      target.isContentEditable ||
-      ["INPUT", "TEXTAREA", "BUTTON", "A"].includes(target.tagName)
-    )) return;
-    event.preventDefault();
-    playButton.click();
-  });
+"use strict";
+const $ = selector => document.querySelector(selector);
+const toast = $("#toast"), boot = $("#bootScreen"), shell = $(".bio-shell");
+const audio = $("#audio"), playButton = $("#playButton"), visualizer = $("#visualizer");
+let toastTimer = 0, bootTimer = 0, audioContext = null, analyser = null, sourceNode = null, frameId = 0;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function notify(message){toast.textContent=message;toast.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>toast.classList.remove("show"),2300);}
+async function copyText(value){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}else{const field=document.createElement("textarea");field.value=value;field.setAttribute("readonly","");Object.assign(field.style,{position:"fixed",opacity:"0"});document.body.append(field);field.select();const ok=document.execCommand("copy");field.remove();if(!ok)throw new Error("copy failed");}notify("Скопировано: "+value);}catch{notify("Не удалось скопировать");}}
+function reveal(){window.clearTimeout(bootTimer);boot.classList.add("done");shell.classList.add("visible");}
+function startBoot(){if(reducedMotion){reveal();return;}const lines=["mounting profile environment","loading interface modules","checking local assets","initializing GhostSee showcase","rendering Morphynne ID","system ready"];const target=$("#terminalLines"),progress=$("#bootProgress"),percent=$("#bootPercent"),status=$("#bootStatus");let index=0;const addLine=()=>{if(index>=lines.length){status.textContent="READY";percent.textContent="100%";progress.style.width="100%";bootTimer=window.setTimeout(reveal,480);return;}const line=document.createElement("div");line.className="terminal-line";line.textContent=lines[index];const ok=document.createElement("span");ok.className="ok";ok.textContent="  [OK]";line.append(ok);target.append(line);index++;const value=Math.round(index/lines.length*100);progress.style.width=value+"%";percent.textContent=String(value).padStart(2,"0")+"%";status.textContent=index===lines.length?"COMPLETE":"INITIALIZING";bootTimer=window.setTimeout(addLine,420);};bootTimer=window.setTimeout(addLine,350);}
+$("#skipBoot").addEventListener("click",reveal);startBoot();
+$("#year").textContent=String(new Date().getFullYear());
+function updateClock(){const now=new Date();$("#localClock").textContent="LOCAL TIME · "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(now);$("#clockLarge").textContent=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(now);$("#localDate").textContent=new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"short",year:"numeric"}).format(now);$("#timezone").textContent=Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop().replaceAll("_"," ");}updateClock();window.setInterval(updateClock,1000);
+$("#copyButton").addEventListener("click",()=>copyText("@morphynne"));
+$("#copyUrl").addEventListener("click",()=>copyText(window.location.href));
+$("#shareButton").addEventListener("click",async()=>{const data={title:"Morphynne — Developer",text:"Morphynne — independent software developer",url:window.location.href};if(navigator.share){try{await navigator.share(data);}catch(error){if(!(error instanceof Error)||error.name!=="AbortError")notify("Не удалось открыть меню отправки");}}else await copyText(window.location.href);});
+function initAudioGraph(){if(analyser||!window.AudioContext&&!window.webkitAudioContext)return;const Context=window.AudioContext||window.webkitAudioContext;audioContext=new Context();analyser=audioContext.createAnalyser();analyser.fftSize=64;sourceNode=audioContext.createMediaElementSource(audio);sourceNode.connect(analyser);analyser.connect(audioContext.destination);}
+function animateVisualizer(){if(!analyser)return;const data=new Uint8Array(analyser.frequencyBinCount);const bars=visualizer.querySelectorAll("i");const draw=()=>{analyser.getByteFrequencyData(data);bars.forEach((bar,index)=>{const value=data[index+1]||0;bar.style.height=(3+value/255*19)+"px";});if(!audio.paused)frameId=requestAnimationFrame(draw);};cancelAnimationFrame(frameId);draw();}
+playButton.addEventListener("click",async()=>{if(audio.paused){try{initAudioGraph();if(audioContext&&audioContext.state==="suspended")await audioContext.resume();await audio.play();}catch{notify("Не удалось запустить аудио");}}else audio.pause();});
+audio.addEventListener("play",()=>{playButton.setAttribute("aria-pressed","true");visualizer.classList.add("active");animateVisualizer();});function stopVisualizer(){playButton.setAttribute("aria-pressed","false");visualizer.classList.remove("active");cancelAnimationFrame(frameId);visualizer.querySelectorAll("i").forEach(bar=>bar.style.height="4px");}audio.addEventListener("pause",stopVisualizer);audio.addEventListener("ended",stopVisualizer);audio.addEventListener("error",()=>notify("Аудиофайл временно недоступен"));audio.volume=.8;
+const backdrop=$("#paletteBackdrop"),input=$("#paletteInput"),items=[...document.querySelectorAll(".command-item")];let selected=0;
+function filtered(){const query=input.value.trim().toLocaleLowerCase("ru");return items.filter(item=>item.textContent.toLocaleLowerCase("ru").includes(query));}
+function renderSelection(){const visible=filtered();items.forEach(item=>{item.hidden=!visible.includes(item);item.classList.toggle("selected",visible[selected]===item);});if(selected>=visible.length)selected=Math.max(0,visible.length-1);}
+function openPalette(){backdrop.hidden=false;input.value="";selected=0;renderSelection();window.setTimeout(()=>input.focus(),0);}
+function closePalette(){backdrop.hidden=true;$("#openPalette").focus();}
+function runCommand(action){closePalette();const actions={telegram:()=>window.open("https://t.me/morphynne","_blank","noopener"),github:()=>window.open("https://github.com/zxclinuxoff-hub","_blank","noopener"),ghostsee:()=>window.open("https://t.me/Ghostseebot","_blank","noopener"),copy:()=>copyText("@morphynne"),share:()=>$("#shareButton").click(),music:()=>playButton.click(),id:()=>$("#profileQr").scrollIntoView({behavior:reducedMotion?"auto":"smooth",block:"center"})};actions[action]?.();}
+$("#openPalette").addEventListener("click",openPalette);document.addEventListener("keydown",event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();backdrop.hidden?openPalette():closePalette();return;}if(backdrop.hidden)return;if(event.key==="Escape"){closePalette();return;}const visible=filtered();if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();selected=(selected+(event.key==="ArrowDown"?1:-1)+visible.length)%Math.max(visible.length,1);renderSelection();}if(event.key==="Enter"&&visible[selected]){event.preventDefault();runCommand(visible[selected].dataset.action);}});
+input.addEventListener("input",()=>{selected=0;renderSelection();});items.forEach(item=>item.addEventListener("click",()=>runCommand(item.dataset.action)));backdrop.addEventListener("click",event=>{if(event.target===backdrop)closePalette();});
+function renderQr(){const target=$("#profileQr");if(window.QRCode){new QRCode(target,{text:window.location.href,width:86,height:86,colorDark:"#111111",colorLight:"#f1f1f1",correctLevel:QRCode.CorrectLevel.M});}else{target.textContent="QR";target.style.cssText="font:10px monospace;color:#111";}}if(window.QRCode)renderQr();else window.addEventListener("load",renderQr,{once:true});
 })();
