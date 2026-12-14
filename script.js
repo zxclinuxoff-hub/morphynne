@@ -3,8 +3,6 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-  const root = document.documentElement;
-  const body = document.body;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   $("#year").textContent = String(new Date().getFullYear());
@@ -20,40 +18,27 @@
 
   async function copyText(value) {
     try {
-      await navigator.clipboard.writeText(value);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = value;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.left = "-9999px";
+        document.body.append(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        if (!copied) throw new Error("Clipboard unavailable");
+      }
       notify("Скопировано: " + value);
     } catch {
-      const field = document.createElement("textarea");
-      field.value = value;
-      field.setAttribute("readonly", "");
-      field.style.position = "fixed";
-      field.style.opacity = "0";
-      document.body.append(field);
-      field.select();
-      const copied = document.execCommand("copy");
-      field.remove();
-      notify(copied ? "Скопировано: " + value : "Не удалось скопировать");
+      notify("Не удалось скопировать");
     }
   }
 
   $("#copyNick").addEventListener("click", () => copyText("@morphynne"));
-
-  const themeToggle = $("#themeToggle");
-  const storedTheme = (() => {
-    try { return localStorage.getItem("morphynne-theme"); } catch { return null; }
-  })();
-  if (storedTheme === "light" || storedTheme === "dark") {
-    if (storedTheme === "light") root.dataset.theme = "light";
-  } else if (window.matchMedia("(prefers-color-scheme: light)").matches) {
-    root.dataset.theme = "light";
-  }
-
-  themeToggle.addEventListener("click", () => {
-    const light = root.dataset.theme !== "light";
-    if (light) root.dataset.theme = "light";
-    else root.removeAttribute("data-theme");
-    try { localStorage.setItem("morphynne-theme", light ? "light" : "dark"); } catch {}
-  });
 
   const menuToggle = $("#menuToggle");
   const mobileNav = $("#mobileNav");
@@ -72,16 +57,18 @@
   document.addEventListener("pointerdown", event => {
     if (!mobileNav.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
   });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeMenu();
+  });
 
   const clock = $("#clock");
   function updateClock() {
-    const now = new Date();
     clock.textContent = new Intl.DateTimeFormat("ru-RU", {
       timeZone: "Europe/Kyiv",
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23"
-    }).format(now);
+    }).format(new Date());
   }
   updateClock();
   window.setInterval(updateClock, 30000);
@@ -90,7 +77,7 @@
   let scrollQueued = false;
   function updateProgress() {
     const max = document.documentElement.scrollHeight - window.innerHeight;
-    progress.style.transform = "scaleX(" + (max > 0 ? window.scrollY / max : 0) + ")";
+    progress.style.transform = "scaleX(" + (max > 0 ? Math.min(1, window.scrollY / max) : 0) + ")";
     scrollQueued = false;
   }
   window.addEventListener("scroll", () => {
@@ -98,6 +85,7 @@
     scrollQueued = true;
     window.requestAnimationFrame(updateProgress);
   }, { passive: true });
+  window.addEventListener("resize", updateProgress, { passive: true });
 
   const revealItems = $$(".hero-copy,.hero-visual,.intro-content,.focus-list,.project-card,.project-note,.tool-grid,.player-card,.contact-main,.contact-links");
   if ("IntersectionObserver" in window && !reducedMotion) {
@@ -107,7 +95,7 @@
         entry.target.classList.add("in-view");
         observer.unobserve(entry.target);
       });
-    }, { threshold: 0.12, rootMargin: "0px 0px -35px 0px" });
+    }, { threshold: 0.08, rootMargin: "0px 0px -24px 0px" });
     revealItems.forEach(item => observer.observe(item));
   } else {
     revealItems.forEach(item => item.classList.add("in-view"));
@@ -121,17 +109,16 @@
   const currentTime = $("#currentTime");
   const duration = $("#duration");
   const muteButton = $("#muteBtn");
-  let wasMuted = false;
 
   const formatTime = seconds => {
     if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
     const minutes = Math.floor(seconds / 60);
-    const remainder = Math.floor(seconds % 60).toString().padStart(2, "0");
-    return minutes + ":" + remainder;
+    return minutes + ":" + Math.floor(seconds % 60).toString().padStart(2, "0");
   };
 
   function updateTimeline() {
-    const percent = audio.duration > 0 ? (audio.currentTime / audio.duration) * 100 : 0;
+    const validDuration = Number.isFinite(audio.duration) && audio.duration > 0;
+    const percent = validDuration ? Math.min(100, (audio.currentTime / audio.duration) * 100) : 0;
     timelineFill.style.width = percent + "%";
     timeline.setAttribute("aria-valuenow", String(Math.round(percent)));
     currentTime.textContent = formatTime(audio.currentTime);
@@ -161,8 +148,10 @@
   audio.addEventListener("ended", updateTimeline);
   audio.addEventListener("loadedmetadata", () => {
     duration.textContent = formatTime(audio.duration);
-    timeline.setAttribute("aria-valuemax", "100");
     updateTimeline();
+  });
+  audio.addEventListener("durationchange", () => {
+    duration.textContent = formatTime(audio.duration);
   });
   audio.addEventListener("timeupdate", updateTimeline);
   audio.addEventListener("error", () => notify("Аудиофайл временно недоступен"));
@@ -170,36 +159,39 @@
   function seekFromPointer(event) {
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
     const rect = timeline.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
     audio.currentTime = ratio * audio.duration;
     updateTimeline();
   }
   timeline.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     timeline.setPointerCapture(event.pointerId);
     seekFromPointer(event);
   });
   timeline.addEventListener("pointermove", event => {
-    if (event.buttons === 1) seekFromPointer(event);
+    if (event.buttons === 1 || event.pressure > 0) seekFromPointer(event);
   });
   timeline.addEventListener("keydown", event => {
-    if (!Number.isFinite(audio.duration)) return;
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
     if (event.key === "ArrowRight") {
       event.preventDefault();
       audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
       audio.currentTime = Math.max(0, audio.currentTime - 5);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      audio.currentTime = 0;
+    } else if (event.key === "End") {
+      event.preventDefault();
+      audio.currentTime = audio.duration;
     }
+    updateTimeline();
   });
 
   muteButton.addEventListener("click", () => {
-    if (audio.muted) {
-      audio.muted = false;
-      wasMuted = false;
-    } else {
-      audio.muted = true;
-      wasMuted = true;
-    }
+    audio.muted = !audio.muted;
     muteButton.textContent = audio.muted ? "SOUND OFF" : "SOUND ON";
     muteButton.setAttribute("aria-label", audio.muted ? "Включить звук" : "Выключить звук");
   });
@@ -217,4 +209,5 @@
   });
 
   updateTimeline();
+  updateProgress();
 })();
