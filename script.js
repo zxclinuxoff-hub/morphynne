@@ -1,15 +1,13 @@
 (() => {
 "use strict";
 const $ = selector => document.querySelector(selector);
-const toast = $("#toast"), boot = $("#bootScreen"), shell = $(".bio-shell");
+const toast = $("#toast"), shell = $(".bio-shell");
 const audio = $("#audio"), playButton = $("#playButton"), visualizer = $("#visualizer");
-let toastTimer = 0, bootTimer = 0, audioContext = null, analyser = null, sourceNode = null, frameId = 0;
+let toastTimer = 0, audioContext = null, analyser = null, sourceNode = null, frameId = 0;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function notify(message){toast.textContent=message;toast.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>toast.classList.remove("show"),2300);}
 async function copyText(value){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}else{const field=document.createElement("textarea");field.value=value;field.setAttribute("readonly","");Object.assign(field.style,{position:"fixed",opacity:"0"});document.body.append(field);field.select();const ok=document.execCommand("copy");field.remove();if(!ok)throw new Error("copy failed");}notify("Скопировано: "+value);}catch{notify("Не удалось скопировать");}}
-function reveal(){window.clearTimeout(bootTimer);boot.classList.add("done");shell.classList.add("visible");}
-function startBoot(){if(reducedMotion){reveal();return;}const lines=["mounting profile environment","loading interface modules","checking local assets","initializing GhostSee showcase","rendering Morphynne ID","system ready"];const target=$("#terminalLines"),progress=$("#bootProgress"),percent=$("#bootPercent"),status=$("#bootStatus");let index=0;const addLine=()=>{if(index>=lines.length){status.textContent="READY";percent.textContent="100%";progress.style.width="100%";bootTimer=window.setTimeout(reveal,480);return;}const line=document.createElement("div");line.className="terminal-line";line.textContent=lines[index];const ok=document.createElement("span");ok.className="ok";ok.textContent="  [OK]";line.append(ok);target.append(line);index++;const value=Math.round(index/lines.length*100);progress.style.width=value+"%";percent.textContent=String(value).padStart(2,"0")+"%";status.textContent=index===lines.length?"COMPLETE":"INITIALIZING";bootTimer=window.setTimeout(addLine,420);};bootTimer=window.setTimeout(addLine,350);}
-$("#skipBoot").addEventListener("click",reveal);startBoot();
+shell.classList.add("visible");
 $("#year").textContent=String(new Date().getFullYear());
 function updateClock(){const now=new Date();$("#localClock").textContent="LOCAL TIME · "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(now);$("#clockLarge").textContent=new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(now);$("#localDate").textContent=new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"short",year:"numeric"}).format(now);$("#timezone").textContent=Intl.DateTimeFormat().resolvedOptions().timeZone.split("/").pop().replaceAll("_"," ");}updateClock();window.setInterval(updateClock,1000);
 $("#copyButton").addEventListener("click",()=>copyText("@morphynne"));
