@@ -1,6 +1,18 @@
-# Morphynne
+# morphynne
 
-Личная страница (статика). Деплой на Render: Static Site, Publish Directory: `.`
+Личное интерактивное bio-пространство morphynne.
 
-Файлы: index.html, style.css, script.js, avatar.png, cover.jpg, jump.mp3, favicon.png, render.yaml.
-Пасхалка: 7 кликов по аватарке или команда `hello` в терминале.
+## Deploy
+
+Static site. Publish directory: `.`
+
+## Files
+
+- `index.html` — complete responsive interface, styles and interactions.
+- `avatar.png` — profile image.
+- `cover.jpg` — music cover.
+- `jump.mp3` — local audio track.
+- `favicon.png` — site icon.
+- `render.yaml` — Render static-site configuration.
+
+The terminal widget is a safe, client-side portfolio demo. It does not execute system commands.
